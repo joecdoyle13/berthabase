@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Berthabase: BERTHA: Grateful Drag song stats</title>
+<meta name="description" content="Berthabase is a fan-made song database for BERTHA: Grateful Drag, the all-drag Grateful Dead tribute band. Every setlist, song count and gap since 2023.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a fan-run song tracker, joyful but exact, like a well-kept tour scrapbook
+   IDEA: the gig poster plus the taper's notebook: loud headline band, careful tables underneath
+   PICTURE: every show drawn as a bar on one timeline, bar height = songs played that night
+   COLOUR and TYPE: hot pink field, sunshine yellow accent, deep plum ink; Shrikhand titles, Work Sans text
+   LAYOUT: pink band with title, figures and timeline; then search + sortable song table; detail views reuse the band */
+:root{color-scheme:light dark;--bg:light-dark(#fff7fb,#150b1c);--ink:light-dark(#22112e,#fbeef6);--muted:light-dark(#6d5a78,#bba8c6);--line:light-dark(#efdce8,#33213f);--card:light-dark(#ffffff,#1f1229);--pink:#e2296f;--pinkdeep:#b81b58;--sun:#ffcf3a;--teal:light-dark(#0b7a78,#5fd6cb)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+nav{background:var(--pinkdeep);color:#fff;padding:0 max(5vw,16px)}
+nav .wrap{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;min-height:56px}
+nav a{text-decoration:none;font-weight:600;padding:12px 2px;border-bottom:3px solid transparent}
+nav a.on{border-color:var(--sun)}
+nav .brand{font-family:Shrikhand,serif;font-weight:400;font-size:20px;margin-right:auto;border:0}
+.hero{background:var(--pink);color:#fff}
+h1,h2{font-family:Shrikhand,serif;font-weight:400;line-height:1.05;text-wrap:balance;margin:0 0 12px}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px)}
+.lede{max-width:62ch;margin:0 0 22px;font-size:17px}
+.figs{display:flex;flex-wrap:wrap;gap:10px 28px;margin:0 0 22px}
+.fig1 b{display:block;font-size:clamp(26px,4vw,38px);font-weight:700;line-height:1.1;white-space:nowrap}
+.fig1 span{font-size:14px;opacity:.9}
+.tl{position:relative;height:clamp(150px,22vw,230px);background:rgba(0,0,0,.14);border-radius:14px}
+.tl svg{position:absolute;inset:0;width:100%;height:100%}
+.tl rect.b{fill:var(--sun);cursor:pointer}.tl rect.b:hover,.tl rect.b:focus{fill:#fff;outline:none}
+.tl text{fill:#fff;font:600 12px "Work Sans",sans-serif}
+.tlcap{font-size:14px;margin:8px 0 0;opacity:.92}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+input[type=search]{font:inherit;font-size:16px;padding:10px 14px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:min(100%,360px)}
+input:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.count{color:var(--muted);font-size:14px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap}
+th button{font:inherit;color:inherit;background:none;border:0;padding:6px 0;cursor:pointer;min-height:32px}
+th button[aria-sort]::after{content:" \25BE"}th button[aria-sort=ascending]::after{content:" \25B4"}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.d{white-space:nowrap}
+tbody tr:hover{background:light-dark(#fff0f6,#28173a)}
+.song a,.lnk{font-weight:600;text-decoration-color:var(--pink);text-underline-offset:3px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.chip{background:rgba(255,255,255,.18);border-radius:999px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.chip b{font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h3{margin:0 0 8px;font-size:17px}
+.card ol{margin:0;padding-left:22px}.card li{margin:3px 0}
+.bar{display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0}
+.bar i{display:block;height:10px;background:var(--pink);border-radius:5px}
+.set{margin:0 0 22px}.set h3{margin:0 0 8px;font-size:15px;color:var(--teal);text-transform:none}
+.sl{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.sl li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:9px 14px;border-bottom:1px solid var(--line)}
+.sl li:last-child{border-bottom:0}
+.sl .seg{color:var(--pink);font-weight:700}
+.tag{font-size:13px;color:var(--muted);white-space:nowrap}
+.tag.hot{color:var(--ink);background:var(--sun);border-radius:6px;padding:0 6px;font-weight:600}
+.pn{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0 0}
+.pn a{background:rgba(255,255,255,.18);border-radius:10px;padding:10px 14px;text-decoration:none;font-weight:600;min-height:44px}
+.gapfig{position:relative;height:170px;background:rgba(0,0,0,.14);border-radius:14px}
+.gapfig svg{position:absolute;inset:0;width:100%;height:100%}
+.gapfig rect{fill:var(--sun)}.gapfig text{fill:#fff;font:600 12px "Work Sans",sans-serif}
+.note{color:var(--muted);font-size:14px;max-width:70ch}
+.year{margin:26px 0 10px}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.stack td.num{text-align:start}.stack tr{border-bottom:1px solid var(--line)}}
+@media(prefers-reduced-motion:no-preference){.tl rect.b{transition:fill .15s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent.replace(/[▴▾]/g,'').trim()||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="#songs">Berthabase</a>
+  <a href="#songs" data-v="songs">Songs</a>
+  <a href="#shows" data-v="shows">Shows</a>
+  <a href="#guests" data-v="guests">Guests</a>
+  <a href="#stats" data-v="stats">Stats</a>
+  <a href="#about" data-v="about">About</a>
+  <a href="https://www.gratefuldrag.com/" rel="noopener">The band &#8599;</a>
+</div></nav>
+<main id="app"><div class="band"><div class="wrap"><p>Loading the setlists...</p></div></div></main>
+<footer class="band"><div class="wrap">
+  Berthabase is an unofficial fan project for <a href="https://www.gratefuldrag.com/">BERTHA: Grateful Drag</a>, the all-drag Grateful Dead tribute band from Nashville. It is not run by or affiliated with the band. For tour dates, tickets and merch, visit <a href="https://www.gratefuldrag.com/">gratefuldrag.com</a>. Setlist data from
+  <a href="https://www.setlist.fm/setlists/bertha-53e4bbed.html">setlist.fm</a>, used under
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+  <span id="upd"></span>
+</div></footer>
+<script>
+{
+const app = document.getElementById('app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fd = d => { const [y,m,dd] = d.split('-'); return `${MON[+m-1]} ${+dd}, ${y}`; };
+const fds = d => { const [y,m,dd] = d.split('-'); return `${+m}/${+dd}/${y.slice(2)}`; };
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const TODAY = (() => { const n = new Date(); return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())).toISOString().slice(0,10); })();
+const DGAP = {}; // "date|title" -> days since previous play
+const showHref = d => '#show-' + d;
+const songHref = s => '#song-' + s;
+let SHOWS = [], SONGS = [], PLAYED = [], BYSLUG = {}, BYTITLE = {}, BYDATE = {}, GUESTS = [];
+/* every guest at a show: song guests (split on commas) plus whole-show guests */
+function showGuests(s){
+  const m = new Map();
+  for (const g of s.guests || []) m.set(g.name, {name: g.name, role: g.role, songs: []});
+  for (const x of s.sets) for (const g of x.songs) if (g.g)
+    for (const n of g.g.split(', ')) { if (!m.has(n)) m.set(n, {name: n, role: '', songs: []}); m.get(n).songs.push(g.t); }
+  return [...m.values()];
+}
+let sortKey = 'times', sortDir = -1, query = '';
+
+const songLink = t => BYTITLE[t] ? `<a href="${songHref(BYTITLE[t].slug)}">${esc(t)}</a>` : esc(t);
+const setLabel = n => esc(n);
+
+function hero(inner){ return `<section class="band hero"><div class="wrap">${inner}</div></section>`; }
+function band(inner){ return `<section class="band"><div class="wrap">${inner}</div></section>`; }
+
+/* ---------- timeline of every show ---------- */
+function drawTimeline(el){
+  const draw = () => {
+    const svg = el.querySelector('svg'); const W = el.clientWidth, H = el.clientHeight;
+    if (!W) return;
+    const t0 = Date.parse(PLAYED[0].date), t1 = Date.parse(PLAYED[PLAYED.length-1].date);
+    const pad = 14, bottom = 26, maxN = Math.max(...PLAYED.map(s => s.nsongs));
+    const x = d => pad + (Date.parse(d) - t0) / (t1 - t0) * (W - pad*2);
+    const bw = Math.max(3, Math.min(8, (W - pad*2) / PLAYED.length * 0.7));
+    let out = '';
+    for (const y of [2024, 2025, 2026]) {
+      const xx = x(y + '-01-01');
+      out += `<line x1="${xx}" x2="${xx}" y1="10" y2="${H-bottom}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 4"/>`;
+      out += `<text x="${xx+5}" y="${H-8}">${y}</text>`;
+    }
+    out += `<text x="${pad}" y="${H-8}">${W < 520 ? '' : "'23"}</text>`;
+    for (const s of PLAYED) {
+      const h = (s.nsongs / maxN) * (H - bottom - 18);
+      out += `<rect class="b" tabindex="0" role="link" aria-label="${esc(fd(s.date) + ', ' + s.venue + ', ' + s.nsongs + ' songs')}" data-d="${s.date}" x="${x(s.date)-bw/2}" y="${H-bottom-h}" width="${bw}" height="${h}" rx="2"><title>${esc(fd(s.date) + ' · ' + s.venue + ' · ' + s.nsongs + ' songs')}</title></rect>`;
+    }
+    svg.innerHTML = out;
+  };
+  const tlro = new ResizeObserver(draw); tlro.observe(el);
+  el.addEventListener('click', e => { const d = e.target.dataset?.d; if (d) location.hash = 'show-' + d; });
+  el.addEventListener('keydown', e => { const d = e.target.dataset?.d; if (d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'show-' + d; } });
+}
+
+/* ---------- songs (home) ---------- */
+const COLS = [
+  ['title','Song',''], ['times','Played','num'], ['pct','% of shows','num'], ['debut','Debut','d'],
+  ['last','Last played','d'], ['current_gap','Shows since','num'], ['days_since','Days since','num'], ['longest_gap','Longest gap','num']];
+function songRows(){
+  const q = query.trim().toLowerCase();
+  let rows = SONGS.filter(s => !q || s.title.toLowerCase().includes(q));
+  rows.sort((a,b) => { let A = a[sortKey], B = b[sortKey];
+    if (A == null) A = -1; if (B == null) B = -1;
+    return A < B ? -sortDir : A > B ? sortDir : a.title.localeCompare(b.title); });
+  document.getElementById('cnt').textContent = `${rows.length} of ${SONGS.length} songs`;
+  document.getElementById('tb').innerHTML = rows.map(s => `<tr>
+    <td class="song"><a href="${songHref(s.slug)}">${esc(s.title)}</a></td>
+    <td class="num">${s.times}</td><td class="num">${s.pct}%</td>
+    <td class="d"><a class="lnk" href="${showHref(s.debut)}">${fds(s.debut)}</a></td>
+    <td class="d"><a class="lnk" href="${showHref(s.last)}">${fds(s.last)}</a></td>
+    <td class="num">${s.current_gap}</td><td class="num">${s.days_since}</td><td class="num">${s.longest_gap ?? ''}</td></tr>`).join('');
+  document.querySelectorAll('th button').forEach(b => {
+    if (b.dataset.k === sortKey) b.setAttribute('aria-sort', sortDir > 0 ? 'ascending' : 'descending');
+    else b.removeAttribute('aria-sort'); });
+}
+function viewSongs(){
+  const last = PLAYED[PLAYED.length-1];
+  app.innerHTML = hero(`
+    <h1>Every song BERTHA has played, and when</h1>
+    <p class="lede">Berthabase is the song database for <a href="https://www.gratefuldrag.com/"><b>BERTHA: Grateful Drag</b></a>, the all-drag Grateful Dead tribute band from Nashville. It tracks every setlist since their first night at Dee's in April 2023: how often each song comes out, when it was last played and how many shows it has been gone.</p>
+    <div class="figs">
+      <div class="fig1"><b>${PLAYED.length}</b><span>shows with setlists</span></div>
+      <div class="fig1"><b>${SONGS.length}</b><span>different songs</span></div>
+      <div class="fig1"><b>${PLAYED.reduce((n,s)=>n+s.nsongs,0).toLocaleString()}</b><span>songs played</span></div>
+      <div class="fig1"><b>${fds(last.date)}</b><span>latest show</span></div>
+    </div>
+    <div class="tl" id="tl"><svg role="img" aria-label="Timeline of every show, bar height is songs played"></svg></div>
+    <p class="tlcap">Each bar is one show, sized by how many songs they played. Tap a bar to open that night's setlist.</p>`) +
+  band(`
+    <div class="tools"><input type="search" id="q" placeholder="Find a song" aria-label="Find a song" value="${esc(query)}"><span class="count" id="cnt"></span></div>
+    <table class="stack"><thead><tr>${COLS.map(([k,l,c]) => `<th class="${c}"><button data-k="${k}">${l}</button></th>`).join('')}</tr></thead><tbody id="tb"></tbody></table>
+    <p class="note">Shows since counts shows with a setlist on setlist.fm since the song was last played; 0 means it was played at the latest show. Days since counts calendar days up to today. Longest gap is in shows.</p>`);
+  drawTimeline(document.getElementById('tl'));
+  document.getElementById('q').addEventListener('input', e => { query = e.target.value; songRows(); });
+  document.querySelectorAll('th button').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k;
+    if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = (k === 'title' || k === 'debut') ? 1 : -1; }
+    songRows(); }));
+  songRows();
+}
+
+/* ---------- one song ---------- */
+function drawGaps(el, s){
+  const pts = s.perfs.filter(p => !p.repeat);
+  const draw = () => {
+    const svg = el.querySelector('svg'); const W = el.clientWidth, H = el.clientHeight; if (!W) return;
+    const gaps = pts.map(p => p.gap ?? 0), mx = Math.max(1, ...gaps, s.current_gap);
+    const n = pts.length + 1, pad = 12, top = 22, bot = 22, step = (W - pad*2) / n, bw = Math.max(2, Math.min(18, step * 0.7));
+    let out = `<text x="${pad}" y="15">Shows between plays</text>`;
+    pts.forEach((p, i) => {
+      const h = (p.gap ?? 0) / mx * (H - top - bot), x = pad + i*step + (step-bw)/2;
+      out += `<rect x="${x}" y="${H-bot-h}" width="${bw}" height="${Math.max(h, p.gap == null ? 0 : 1)}" rx="2"><title>${esc(fd(p.date))}: ${p.gap == null ? 'debut' : p.gap + ' show gap'}</title></rect>`;
+    });
+    const h = s.current_gap / mx * (H - top - bot), x = pad + pts.length*step + (step-bw)/2;
+    out += `<rect x="${x}" y="${H-bot-h}" width="${bw}" height="${h}" rx="2" opacity=".45"><title>Current gap: ${s.current_gap}</title></rect>`;
+    out += `<text x="${pad}" y="${H-6}">${fds(pts[0].date)}</text><text x="${W-pad}" y="${H-6}" text-anchor="end">now</text>`;
+    svg.innerHTML = out;
+  };
+  const gro = new ResizeObserver(draw); gro.observe(el);
+}
+function viewSong(slug){
+  const s = BYSLUG[slug]; if (!s) return notFound();
+  const roles = [['opener','show openers'],['set1closer','set 1 closers'],['set2opener','set 2 openers'],['closer','show closers'],['encore','encores']]
+    .filter(([k]) => s[k]).map(([k,l]) => `<span class="chip"><b>${s[k]}</b> ${l}</span>`).join('');
+  const guests = [...new Set(s.perfs.filter(p => p.guest).map(p => p.guest))];
+  app.innerHTML = hero(`
+    <h1>${esc(s.title)}</h1>
+    <div class="figs">
+      <div class="fig1"><b>${s.times}</b><span>times played${s.performances > s.times ? ` (${s.performances} counting reprises)` : ''}</span></div>
+      <div class="fig1"><b>${s.pct}%</b><span>of shows</span></div>
+      <div class="fig1"><b>${s.current_gap}</b><span>shows since last played</span></div>
+      <div class="fig1"><b>${s.days_since}</b><span>days since last played</span></div>
+      ${s.avg_gap != null ? `<div class="fig1"><b>${s.avg_gap}</b><span>average gap (shows)</span></div>` : ''}
+    </div>
+    <div class="chips">
+      <span class="chip">Debut <b><a href="${showHref(s.debut)}">${fd(s.debut)}</a></b></span>
+      <span class="chip">Last <b><a href="${showHref(s.last)}">${fd(s.last)}</a></b></span>
+      ${s.longest_gap != null ? `<span class="chip">Longest gap <b>${s.longest_gap} shows</b></span><span class="chip">Longest wait <b>${s.longest_days} days</b></span><span class="chip">Average wait <b>${s.avg_days} days</b></span>` : ''}${roles}
+    </div>
+    ${s.times > 1 ? `<div class="gapfig" id="gf"><svg role="img" aria-label="Gap before each performance"></svg></div>` : ''}`) +
+  band(`
+    ${s.segues_into.length ? `<p><b>Most often segues into:</b> ${s.segues_into.map(([t,n]) => `${songLink(t)} (${n})`).join(', ')}</p>` : ''}
+    ${guests.length ? `<p><b>Guests:</b> ${guests.map(esc).join(', ')}</p>` : ''}
+    <h2>Every performance</h2>
+    <table class="stack"><thead><tr><th class="num">#</th><th>Date</th><th>Venue</th><th>Set</th><th>Before</th><th>After</th><th class="num">Shows gap</th><th class="num">Days gap</th></tr></thead><tbody>
+    ${(() => { let n = 0; return s.perfs.map(p => { if (!p.repeat) n++; const sh = BYDATE[p.date];
+      return `<tr><td class="num">${p.repeat ? 'rep' : n}</td>
+      <td class="d"><a class="lnk" href="${showHref(p.date)}">${fd(p.date)}</a></td>
+      <td>${esc(sh.venue)}, ${esc(sh.city)}${p.guest ? `<br><span class="tag">with ${esc(p.guest)}</span>` : ''}</td>
+      <td>${setLabel(p.set)}</td><td>${p.before ? songLink(p.before) : ''}</td>
+      <td>${p.after ? (p.segue ? '&gt; ' : '') + songLink(p.after) : ''}</td>
+      <td class="num">${p.repeat ? '' : p.gap == null ? 'debut' : p.gap}</td>
+      <td class="num">${p.repeat || p.days == null ? '' : p.days}</td></tr>`; }).join(''); })()}
+    </tbody></table>`);
+  if (s.times > 1) drawGaps(document.getElementById('gf'), s);
+}
+
+/* ---------- one show ---------- */
+function viewShow(date){
+  const s = BYDATE[date]; if (!s) return notFound();
+  const i = SHOWS.indexOf(s), prev = SHOWS[i-1], next = SHOWS[i+1];
+  const setsHtml = s.empty ? `<p>No songs have been logged for this show yet. If you were there, you can add the setlist on <a href="${esc(s.url)}">setlist.fm</a>.</p>` :
+    s.sets.map(x => `<div class="set"><h3>${esc(x.name)}</h3><ol class="sl">${x.songs.map(g => {
+      let tag = '';
+      if (g.tp) tag = '<span class="tag">played from tape, not counted</span>';
+      else if (g.rep) tag = '<span class="tag">reprise</span>';
+      else if (g.n === 1) tag = '<span class="tag hot">debut</span>';
+      else if (g.gap != null && g.gap >= 10) tag = `<span class="tag hot">bustout, ${g.gap} shows, ${DGAP[s.date + '|' + g.t]} days</span>`;
+      else if (g.n) tag = `<span class="tag">#${g.n}, gap ${g.gap} (${DGAP[s.date + '|' + g.t]} days)</span>`;
+      return `<li><span>${songLink(g.t)}${g.sg ? ' <span class="seg">&gt;</span>' : ''}</span>${tag}${g.g ? `<span class="tag">with ${esc(g.g)}</span>` : ''}</li>`;
+    }).join('')}</ol></div>`).join('');
+  const gl = showGuests(s);
+  app.innerHTML = hero(`
+    <h1>${fd(s.date)}</h1>
+    <p class="lede">${esc(s.venue)}, ${esc(s.city)}${s.num ? ` · show ${s.num} of ${PLAYED.length}` : ''}${s.nsongs ? ` · ${s.nsongs} songs` : ''}</p>
+    ${gl.length ? `<div class="chips">${gl.map(g => `<span class="chip">${gType(g.name) === 'drag' ? 'Drag guest' : 'Guest Bertha'} <b>${guestName(g.name)}</b>${g.role ? ` · ${esc(g.role)}` : g.songs.length ? ` on ${g.songs.length} song${g.songs.length > 1 ? 's' : ''}` : ''}</span>`).join('')}</div>` : ''}
+    <div class="pn">${prev ? `<a href="${showHref(prev.date)}">&larr; ${fds(prev.date)} ${esc(prev.city)}</a>` : '<span></span>'}${next ? `<a href="${showHref(next.date)}">${fds(next.date)} ${esc(next.city)} &rarr;</a>` : ''}</div>`) +
+  band(`${setsHtml}${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}<p class="note"><a href="${esc(s.url)}">View or correct this setlist on setlist.fm</a></p>`);
+}
+
+/* ---------- all shows ---------- */
+function viewShows(){
+  const years = [...new Set(SHOWS.map(s => s.date.slice(0,4)))].reverse();
+  app.innerHTML = hero(`<h1>Every show</h1><p class="lede">${SHOWS.length} shows listed on setlist.fm, ${PLAYED.length} with full setlists. Newest first.</p>`) +
+  band(years.map(y => `<h2 class="year">${y}</h2><table class="stack"><thead><tr><th>Date</th><th>Venue</th><th>City</th><th class="num">Songs</th><th>Opener</th><th>Guests</th></tr></thead><tbody>${
+    SHOWS.filter(s => s.date.startsWith(y)).reverse().map(s => `<tr><td class="d"><a class="lnk" href="${showHref(s.date)}">${fd(s.date)}</a></td><td>${esc(s.venue)}</td><td>${esc(s.city)}</td><td class="num">${s.empty ? 'no setlist' : s.nsongs}</td><td>${s.opener ? songLink(s.opener) : ''}</td><td>${showGuests(s).map(g => esc(g.name)).join(', ')}</td></tr>`).join('')}</tbody></table>`).join(''));
+}
+
+/* ---------- stats ---------- */
+function board(title, list, fmt){
+  const mx = Math.max(1, ...list.map(x => x[1]));
+  return `<div class="card"><h3>${title}</h3>${list.map(([t,n,extra]) => `<div class="bar"><span style="flex:0 0 46%">${songLink(t)}</span><i style="width:${(n/mx*40).toFixed(1)}%"></i><span>${fmt ? fmt(n, extra) : n}</span></div>`).join('')}</div>`;
+}
+function viewStats(){
+  const top = (k, n=8) => SONGS.filter(s => s[k]).sort((a,b) => b[k]-a[k] || a.title.localeCompare(b.title)).slice(0,n).map(s => [s.title, s[k]]);
+  const due = SONGS.filter(s => s.times >= 3).sort((a,b) => b.current_gap - a.current_gap).slice(0,8).map(s => [s.title, s.current_gap, s.days_since]);
+  const bust = [];
+  SONGS.forEach(s => s.perfs.forEach(p => { if (p.gap) bust.push([s.title, p.gap, p.date]); }));
+  bust.sort((a,b) => b[1]-a[1]);
+  const once = SONGS.filter(s => s.times === 1).sort((a,b) => a.debut.localeCompare(b.debut));
+  const deb = {}; SONGS.forEach(s => { deb[s.debut.slice(0,4)] = (deb[s.debut.slice(0,4)] || 0) + 1; });
+  app.innerHTML = hero(`<h1>The numbers</h1><p class="lede">Who opens, who closes, what's overdue and what only came out once, across ${PLAYED.length} shows.</p>
+    <div class="figs">${Object.entries(deb).map(([y,n]) => `<div class="fig1"><b>${n}</b><span>songs debuted in ${y}</span></div>`).join('')}</div>`) +
+  band(`<div class="grid">
+    ${board('Show openers', top('opener'))}
+    ${board('Set 1 closers', top('set1closer'))}
+    ${board('Set 2 openers', top('set2opener'))}
+    ${board('Show closers', top('closer'))}
+    ${board('Encores', top('encore'))}
+    ${board('Most overdue (played 3+ times)', due, (n, d) => `${n} shows, ${d} days`)}
+    ${board('Biggest bustouts', bust.slice(0,8), (n,d) => `${n} shows, <a class="lnk" href="${showHref(d)}">${fds(d)}</a>`)}
+    <div class="card"><h3>Played only once (${once.length})</h3><ol>${once.map(s => `<li>${songLink(s.title)} <span class="tag"><a href="${showHref(s.debut)}">${fds(s.debut)}</a></span></li>`).join('')}</ol></div>
+  </div>`);
+}
+
+/* ---------- guests ---------- */
+/* guest type and Wikipedia link; anyone not listed is a musical guest with no link */
+const W = 'https://en.wikipedia.org/wiki/';
+const GUEST_META = {
+  'Elle King': {wiki: W+'Elle_King'},
+  'MC Taylor': {wiki: W+'Hiss_Golden_Messenger', via: 'Hiss Golden Messenger'},
+  'David Gans': {wiki: W+'David_Gans_(musician)'},
+  'Mark Karan': {wiki: W+'Mark_Karan'},
+  'Jay Lane': {wiki: W+'Jay_Lane'},
+  'Joe Craven': {wiki: W+'Joe_Craven'},
+  'Mikaela Davis': {wiki: W+'Mikaela_Davis'},
+  'Kimber Ludiker': {wiki: W+'Della_Mae', via: 'Della Mae'},
+  'Bridget Law': {wiki: W+'Elephant_Revival', via: 'Elephant Revival'},
+  'Grahame Lesh': {wiki: W+'Phil_Lesh_and_Friends', via: 'Phil Lesh and Friends'},
+  'Marlene Twitty-Fargo': {type: 'drag'},
+  'Empress Astara': {type: 'drag'},
+  'Queen Tessential': {type: 'drag'},
+  'Tessa Trueheart': {type: 'drag'},
+  'Wet Betty': {type: 'drag'},
+  'Eggplant Faerie Players': {type: 'drag'},
+};
+const gType = n => (GUEST_META[n] || {}).type || 'music';
+function guestName(n){
+  const m = GUEST_META[n] || {};
+  if (!m.wiki) return esc(n);
+  return `<a class="lnk" href="${esc(m.wiki)}" rel="noopener">${esc(n)}</a>${m.via ? ` <span class="tag">(${esc(m.via)})</span>` : ''}`;
+}
+function viewGuests(){
+  const nShows = new Set(GUESTS.flatMap(g => g.apps.map(a => a.date))).size;
+  const nMusic = GUESTS.filter(g => gType(g.name) === 'music').length, nDrag = GUESTS.length - nMusic;
+  const table = id => `<table class="stack"><thead><tr><th>Guest</th><th>Date</th><th>Venue</th><th>Songs or role</th></tr></thead><tbody id="${id}"></tbody></table>`;
+  app.innerHTML = hero(`<h1>Who sat in</h1><p class="lede">Musicians, drag queens and burlesque stars who joined BERTHA on stage. ${GUESTS.length} guests across ${nShows} shows, newest first.</p>
+    <div class="figs"><div class="fig1"><b>${nMusic}</b><span>Guest Berthas</span></div><div class="fig1"><b>${nDrag}</b><span>drag and burlesque guests</span></div><div class="fig1"><b>${nShows}</b><span>shows with guests</span></div></div>`) +
+  band(`<div class="tools"><input type="search" id="gq" placeholder="Find a guest or song" aria-label="Find a guest or song"><span class="count" id="gcnt"></span></div>
+    <h2 class="year">Guest Berthas</h2>${table('gtm')}
+    <h2 class="year">Drag and burlesque guests</h2>${table('gtd')}
+    <p class="note">Guests come from setlist.fm song credits and show notes. Drag hosts and local performers are only listed when someone logged them, so this list is likely incomplete. Names link to Wikipedia where a page exists; a band name in brackets means the link goes to the guest's band.</p>`);
+  const rows = GUESTS.flatMap(g => g.apps.map(a => ({g, a}))).sort((x,y) => y.a.date.localeCompare(x.a.date) || x.g.name.localeCompare(y.g.name));
+  const render = () => {
+    const q = document.getElementById('gq').value.trim().toLowerCase();
+    const r = rows.filter(({g,a}) => !q || g.name.toLowerCase().includes(q) || a.songs.some(t => t.toLowerCase().includes(q)));
+    document.getElementById('gcnt').textContent = `${r.length} appearances`;
+    const html = list => list.length ? list.map(({g,a}) => { const sh = BYDATE[a.date]; return `<tr>
+      <td><b>${guestName(g.name)}</b>${g.apps.length > 1 ? ` <span class="tag">${g.apps.length} shows</span>` : ''}</td>
+      <td class="d"><a class="lnk" href="${showHref(a.date)}">${fd(a.date)}</a></td>
+      <td>${esc(sh.venue)}, ${esc(sh.city)}</td>
+      <td>${a.songs.length ? a.songs.map(songLink).join(', ') : esc(a.role)}</td></tr>`; }).join('') : '<tr><td colspan="4" class="note">No matches.</td></tr>';
+    document.getElementById('gtm').innerHTML = html(r.filter(({g}) => gType(g.name) === 'music'));
+    document.getElementById('gtd').innerHTML = html(r.filter(({g}) => gType(g.name) === 'drag'));
+  };
+  document.getElementById('gq').addEventListener('input', render);
+  render();
+}
+
+function viewAbout(){
+  const empty = SHOWS.filter(s => s.empty);
+  app.innerHTML = hero(`<h1>About Berthabase</h1><p class="lede">A fan-made song database for <a href="https://www.gratefuldrag.com/"><b>BERTHA: Grateful Drag</b></a>, in the spirit of the stat sites Deadheads and Pearl Jam fans love. Berthabase is not run by or affiliated with the band.</p>`) +
+  band(`<div class="grid">
+    <div class="card"><h3>About the band</h3><p>BERTHA: Grateful Drag is an all-drag Grateful Dead tribute band formed in Nashville in 2023. Every show raises money for LGBTQ+ organizations and features local drag or burlesque performers. Find tour dates, tickets and merch at <a href="https://www.gratefuldrag.com/">gratefuldrag.com</a>.</p></div>
+    <div class="card"><h3>Where the data comes from</h3><p>Every setlist comes from <a href="https://www.setlist.fm/setlists/bertha-53e4bbed.html">setlist.fm</a>, where fans log what was played. The data is shared under CC BY-SA 4.0. Spot a mistake? Fix it on setlist.fm and it will show up here at the next update.</p></div>
+    <div class="card"><h3>How the numbers work</h3><p><b>Played</b> counts shows, so a song played twice in one night counts once. Reprises are listed separately. <b>Gap</b> is the number of shows since the song was last played. Only shows with a logged setlist are counted, and Drums and Space count as songs. Tracks setlist.fm marks as played from tape, like music for a drag number, appear on the show page but are not counted.</p></div>
+    <div class="card"><h3>Shows with no setlist yet</h3><ul>${empty.map(s => `<li><a href="${showHref(s.date)}">${fd(s.date)}</a>, ${esc(s.venue)}</li>`).join('')}</ul><p class="note">These are left out of the gap math until someone logs them.</p></div>
+  </div>`);
+}
+function notFound(){ app.innerHTML = band(`<h2>Not found</h2><p><a href="#songs">Back to all songs</a></p>`); }
+
+function route(){
+  const h = decodeURIComponent(location.hash.slice(1));
+  const v = h.startsWith('song-') ? 'songs' : h.startsWith('show-') ? 'shows' : (h || 'songs');
+  document.querySelectorAll('nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  if (h.startsWith('song-')) viewSong(h.slice(5));
+  else if (h.startsWith('show-')) viewShow(h.slice(5));
+  else if (h === 'shows') viewShows();
+  else if (h === 'stats') viewStats();
+  else if (h === 'guests') viewGuests();
+  else if (h === 'about') viewAbout();
+  else viewSongs();
+  window.scrollTo(0, 0);
+}
+
+Promise.all([fetch('shows.json').then(r => r.json()), fetch('songs.json').then(r => r.json())]).then(([sh, so]) => {
+  SHOWS = sh; SONGS = so;
+  for (const s of SHOWS) {
+    const all = s.sets.flatMap(x => x.songs).filter(g => g.n || g.rep);
+    s.nsongs = all.length;
+    s.opener = s.sets.flatMap(x => x.songs).find(g => !g.tp)?.t;
+    BYDATE[s.date] = s;
+  }
+  PLAYED = SHOWS.filter(s => !s.empty);
+  for (const s of SONGS) {
+    BYSLUG[s.slug] = s; BYTITLE[s.title] = s;
+    let prev = null, dg = [];
+    for (const p of s.perfs) {
+      if (p.repeat) continue;
+      p.days = prev ? dayDiff(prev, p.date) : null;
+      if (p.days != null) dg.push(p.days);
+      DGAP[p.date + '|' + s.title] = p.days;
+      prev = p.date;
+    }
+    s.days_since = dayDiff(s.last, TODAY);
+    s.longest_days = dg.length ? Math.max(...dg) : null;
+    s.avg_days = dg.length ? Math.round(dg.reduce((a,b) => a+b, 0) / dg.length) : null;
+  }
+  const gm = new Map();
+  for (const s of SHOWS) for (const g of showGuests(s)) {
+    if (!gm.has(g.name)) gm.set(g.name, {name: g.name, apps: []});
+    gm.get(g.name).apps.push({date: s.date, role: g.role, songs: g.songs});
+  }
+  GUESTS = [...gm.values()];
+  document.getElementById('upd').textContent = `Updated through the ${fd(PLAYED[PLAYED.length-1].date)} show.`;
+  route();
+  window.addEventListener('hashchange', route);
+}).catch(() => { app.innerHTML = band('<p>The setlist data could not be loaded. Please refresh the page.</p>'); });
+}
+</script>
+</body>
+</html>
