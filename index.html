@@ -95,7 +95,7 @@ select{font:inherit;font-size:16px;padding:9px 12px;min-height:44px;border:2px s
   <a href="#songs" data-v="songs">Songs</a>
   <a href="#shows" data-v="shows">Shows</a>
   <a href="#venues" data-v="venues">Venues</a>
-  <a href="#hiding" data-v="hiding">In hiding</a>
+  <a href="#wheel" data-v="wheel">The Wheel</a>
   <a href="#guests" data-v="guests">Guests</a>
   <a href="#stats" data-v="stats">Stats</a>
   <a href="#about" data-v="about">About</a>
@@ -169,7 +169,7 @@ function roleCounts(list){
   return r;
 }
 
-/* ---------- home page cards: upcoming, on this date, in hiding ---------- */
+/* ---------- home page cards: upcoming, on this date, the wheel ---------- */
 function hiding(minPlays){
   return SONGS.filter(s => s.times >= minPlays).sort((a,b) => b.days_since - a.days_since || b.current_gap - a.current_gap || a.title.localeCompare(b.title));
 }
@@ -184,16 +184,16 @@ function homeCards(){
   if (!hit.length) { hit = SHOWS.filter(s => off(s) <= 3).sort((a,b) => off(a) - off(b) || b.date.localeCompare(a.date)); near = hit.length > 0; }
   const otdHtml = hit.length ? `<ul class="plain">${hit.map(s => `<li><a class="lnk" href="${showHref(s.date)}">${fd(s.date)}</a><br>${venueLink(s)}, ${esc(s.city)}${s.nsongs ? ` <span class="tag">${s.nsongs} songs</span>` : ''}</li>`).join('')}</ul>${near ? '<p class="note">Nothing on this exact date, so these are the nearest anniversaries.</p>' : ''}` : '<p class="note">BERTHA has not played on this date yet.</p>';
   const hid = hiding(2).slice(0, 5);
-  const hidHtml = `<ol>${hid.map(s => `<li>${songLink(s.title)} <span class="tag">${s.days_since} days, ${s.current_gap} shows</span></li>`).join('')}</ol><p class="note">Songs played at least twice, longest gone first. <a href="#hiding">See the full list</a>.</p>`;
+  const hidHtml = `<ol>${hid.map(s => `<li>${songLink(s.title)} <span class="tag">${s.days_since} days, ${s.current_gap} shows</span></li>`).join('')}</ol><p class="note">Songs waiting on a bustout, longest gone first. <a href="#wheel">See the full list</a>.</p>`;
   return band(`<div class="grid cards">
     <div class="card"><h3>Upcoming shows</h3>${upHtml}</div>
     <div class="card"><h3>On this date (${MON[tm-1]} ${td})</h3>${otdHtml}</div>
-    <div class="card"><h3>In hiding</h3>${hidHtml}</div></div>`);
+    <div class="card"><h3>The Wheel</h3>${hidHtml}</div></div>`);
 }
 
-/* ---------- in hiding: songs by time since last played ---------- */
+/* ---------- the wheel: songs by time since last played ---------- */
 function viewHiding(){
-  app.innerHTML = hero(`<h1>In hiding</h1><p class="lede">Every song ranked by how long it has been since BERTHA last played it. The days count up to today, so this list changes every morning.</p>`) +
+  app.innerHTML = hero(`<h1>The Wheel</h1><p class="lede">Songs waiting for a bustout, ranked by how long it has been since BERTHA last played them. The days count up to today, so this list changes every morning.</p>`) +
   band(`<div class="tools"><label for="mp">Show songs played at least</label><select id="mp"><option value="1">1 time</option><option value="2" selected>2 times</option><option value="3">3 times</option><option value="5">5 times</option></select><span class="count" id="hcnt"></span></div>
     <table class="stack"><thead><tr><th class="num">#</th><th>Song</th><th class="num">Days since</th><th class="num">Shows since</th><th>Last played</th><th class="num">Played</th></tr></thead><tbody id="htb"></tbody></table>
     <p class="note">Shows since counts shows with a setlist on setlist.fm since the song was last played. Songs played only once are hidden by default because a one-off is not a song that is overdue.</p>`);
@@ -534,7 +534,7 @@ function route(){
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch (e) {}
   const v = h.startsWith('song-') ? 'songs' : (h.startsWith('show-') || h.startsWith('shows-')) ? 'shows' : h.startsWith('venue-') ? 'venues'
-    : h.startsWith('stats-') ? 'stats' : h.startsWith('search-') ? '' : (h || 'songs');
+    : h.startsWith('stats-') ? 'stats' : h.startsWith('search-') ? '' : h === 'hiding' ? 'wheel' : (h || 'songs');
   document.querySelectorAll('nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   const nq = document.getElementById('nq');
   if (h.startsWith('song-')) viewSong(h.slice(5));
@@ -545,7 +545,7 @@ function route(){
   else if (h.startsWith('stats-')) viewStats(h.slice(6));
   else if (h === 'venues') viewVenues();
   else if (h.startsWith('venue-')) viewVenue(h.slice(6));
-  else if (h === 'hiding') viewHiding();
+  else if (h === 'wheel' || h === 'hiding') viewHiding();
   else if (h.startsWith('search-')) { const q = h.slice(7); viewSearch(q); if (nq.value.trim() !== q) nq.value = q; if (!q) nq.focus(); }
   else if (h === 'guests') viewGuests();
   else if (h === 'about') viewAbout();
