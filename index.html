@@ -294,7 +294,7 @@ function drawTimeline(el){
 /* ---------- songs (home) ---------- */
 const COLS = [
   ['title','Song',''], ['times','Played','num'], ['pct','% of shows','num'], ['debut','Debut','d'],
-  ['last','Last played','d'], ['current_gap','Shows since','num'], ['days_since','Days since','num'], ['longest_gap','Longest gap','num']];
+  ['last','Last played','d'], ['current_gap','Shows since','num'], ['days_since','Days since','num'], ['longest_gap','Most shows between','num']];
 function songRows(){
   const q = query.trim().toLowerCase();
   let rows = SONGS.filter(s => !q || s.title.toLowerCase().includes(q));
@@ -329,7 +329,7 @@ function viewSongs(){
   band(`
     <div class="tools"><input type="search" id="q" placeholder="Find a song" aria-label="Find a song" value="${esc(query)}"><span class="count" id="cnt"></span></div>
     <table class="stack"><thead><tr>${COLS.map(([k,l,c]) => `<th class="${c}"><button data-k="${k}">${l}</button></th>`).join('')}</tr></thead><tbody id="tb"></tbody></table>
-    <p class="note">Shows since counts shows with a setlist on setlist.fm since the song was last played; 0 means it was played at the latest show. Days since counts calendar days up to today. Longest gap is in shows.</p>`);
+    <p class="note">Shows since counts shows with a setlist on setlist.fm since the song was last played; 0 means it was played at the latest show. Days since counts calendar days up to today. Most shows between is the longest stretch of shows the song sat out.</p>`);
   drawTimeline(document.getElementById('tl'));
   document.getElementById('q').addEventListener('input', e => { query = e.target.value; songRows(); });
   document.querySelectorAll('th button').forEach(b => b.addEventListener('click', () => {
@@ -370,19 +370,19 @@ function viewSong(slug){
       <div class="fig1"><b>${s.pct}%</b><span>of shows</span></div>
       <div class="fig1"><b>${s.current_gap}</b><span>shows since last played</span></div>
       <div class="fig1"><b>${s.days_since}</b><span>days since last played</span></div>
-      ${s.avg_gap != null ? `<div class="fig1"><b>${s.avg_gap}</b><span>average gap (shows)</span></div>` : ''}
+      ${s.avg_gap != null ? `<div class="fig1"><b>${s.avg_gap}</b><span>average shows between plays</span></div>` : ''}
     </div>
     <div class="chips">
       <span class="chip">Debut <b><a href="${showHref(s.debut)}">${fd(s.debut)}</a></b></span>
       <span class="chip">Last <b><a href="${showHref(s.last)}">${fd(s.last)}</a></b></span>
-      ${s.longest_gap != null ? `<span class="chip">Longest gap <b>${s.longest_gap} shows</b></span><span class="chip">Longest wait <b>${s.longest_days} days</b></span><span class="chip">Average wait <b>${s.avg_days} days</b></span>` : ''}${roles}
+      ${s.longest_gap != null ? `<span class="chip">Most shows between <b>${s.longest_gap}</b></span><span class="chip">Most days between <b>${s.longest_days}</b></span><span class="chip">Average days between <b>${s.avg_days}</b></span>` : ''}${roles}
     </div>
     ${s.times > 1 ? `<div class="gapfig" id="gf"><svg role="img" aria-label="Gap before each performance"></svg></div>` : ''}`) +
   band(`
     ${s.segues_into.length ? `<p><b>Most often segues into:</b> ${s.segues_into.map(([t,n]) => `${songLink(t)} (${n})`).join(', ')}</p>` : ''}
     ${guests.length ? `<p><b>Guests:</b> ${guests.map(esc).join(', ')}</p>` : ''}
     <h2>Every performance</h2>
-    <table class="stack"><thead><tr><th class="num">#</th><th>Date</th><th>Venue</th><th>Set</th><th>Before</th><th>After</th><th class="num">Shows away</th><th class="num">Days away</th></tr></thead><tbody>
+    <table class="stack"><thead><tr><th class="num">#</th><th>Date</th><th>Venue</th><th>Set</th><th>Before</th><th>After</th><th class="num">Shows between</th><th class="num">Days between</th></tr></thead><tbody>
     ${(() => { let n = 0; return s.perfs.map(p => { if (!p.repeat) n++; const sh = BYDATE[p.date];
       return `<tr><td class="num">${p.repeat ? 'rep' : n}</td>
       <td class="d"><a class="lnk" href="${showHref(p.date)}">${fd(p.date)}</a></td>
@@ -405,8 +405,8 @@ function viewShow(date){
       if (g.tp) tag = '<span class="tag">played from tape, not counted</span>';
       else if (g.rep) tag = '<span class="tag">reprise</span>';
       else if (g.n === 1) tag = '<span class="tag hot">debut</span>';
-      else if (g.gap != null && g.gap >= 10) tag = `<span class="tag hot">bustout: gone ${g.gap} shows, ${DGAP[s.date + '|' + g.t]} days</span>`;
-      else if (g.n) tag = `<span class="tag">#${g.n}, ${g.gap === 0 ? 'played at the previous show' : g.gap == null ? '' : 'gone ' + g.gap + (g.gap === 1 ? ' show' : ' shows') + ', ' + DGAP[s.date + '|' + g.t] + ' days'}</span>`;
+      else if (g.gap != null && g.gap >= 10) tag = `<span class="tag hot">bustout: ${g.gap} shows, ${DGAP[s.date + '|' + g.t]} days between</span>`;
+      else if (g.n) tag = `<span class="tag">#${g.n}, ${g.gap === 0 ? 'played at the previous show' : g.gap == null ? '' : g.gap + (g.gap === 1 ? ' show' : ' shows') + ', ' + DGAP[s.date + '|' + g.t] + ' days between'}</span>`;
       return `<li><span>${songLink(g.t)}${g.sg ? ' <span class="seg">&gt;</span>' : ''}</span>${tag}${g.g ? `<span class="tag">with ${esc(g.g)}</span>` : ''}</li>`;
     }).join('')}</ol></div>`).join('');
   const gl = showGuests(s);
@@ -526,7 +526,7 @@ function viewAbout(){
   band(`<div class="grid">
     <div class="card"><h3>About the band</h3><p>BERTHA: Grateful Drag is an all-drag Grateful Dead tribute band formed in Nashville in 2023. Every show raises money for LGBTQ+ organizations and features local drag or burlesque performers. Find tour dates, tickets and merch at <a href="https://www.gratefuldrag.com/">gratefuldrag.com</a>.</p></div>
     <div class="card"><h3>Where the data comes from</h3><p>Every setlist comes from <a href="https://www.setlist.fm/setlists/bertha-53e4bbed.html">setlist.fm</a>, where fans log what was played. The data is shared under CC BY-SA 4.0. Spot a mistake? Fix it on setlist.fm and it will show up here at the next update.</p></div>
-    <div class="card"><h3>How the numbers work</h3><p><b>Played</b> counts shows, so a song played twice in one night counts once. Reprises are listed separately. <b>Gap</b> is how long a song was away before it came back. In shows, it is the number of shows in between that did not have it: 0 means it was also played at the previous show, and 4 means four shows went by without it. In days, it is the calendar days since the previous play. Only shows with a logged setlist are counted, and Drums and Space count as songs. Tracks setlist.fm marks as played from tape, like music for a drag number, appear on the show page but are not counted.</p></div>
+    <div class="card"><h3>How the numbers work</h3><p><b>Played</b> counts shows, so a song played twice in one night counts once. Reprises are listed separately. <b>Shows between</b> is how many shows went by without the song before it came back: 0 means it was also played at the previous show, and 4 means four shows passed without it. <b>Days between</b> is the calendar days from the previous play to this one. Only shows with a logged setlist are counted, and Drums and Space count as songs. Tracks setlist.fm marks as played from tape, like music for a drag number, appear on the show page but are not counted.</p></div>
     <div class="card"><h3>Shows with no setlist yet</h3><ul>${empty.map(s => `<li><a href="${showHref(s.date)}">${fd(s.date)}</a>, ${esc(s.venue)}</li>`).join('')}</ul><p class="note">These are left out of the gap math until someone logs them.</p></div>
   </div>`);
 }
