@@ -75,6 +75,15 @@ tbody tr:hover{background:light-dark(#fff0f6,#28173a)}
 .year{margin:26px 0 10px}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 .scroll{overflow-x:auto}
+nav form{margin:0}
+nav input[type=search]{min-height:36px;padding:5px 12px;width:150px;font-size:15px;border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff}
+nav input[type=search]::placeholder{color:rgba(255,255,255,.8)}
+select{font:inherit;font-size:16px;padding:9px 12px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.pills a{padding:8px 14px;min-height:40px;border-radius:999px;background:var(--card);border:2px solid var(--line);text-decoration:none;font-weight:600;display:inline-flex;align-items:center}
+.pills a.on{background:var(--pink);border-color:var(--pink);color:#fff}
+.plain{list-style:none;margin:0;padding:0}.plain li{margin:7px 0}
+.cards{margin-bottom:6px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.stack td.num{text-align:start}.stack tr{border-bottom:1px solid var(--line)}}
 @media(prefers-reduced-motion:no-preference){.tl rect.b{transition:fill .15s}}
 </style>
@@ -85,10 +94,13 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
   <a class="brand" href="#songs">Berthabase</a>
   <a href="#songs" data-v="songs">Songs</a>
   <a href="#shows" data-v="shows">Shows</a>
+  <a href="#venues" data-v="venues">Venues</a>
+  <a href="#hiding" data-v="hiding">In hiding</a>
   <a href="#guests" data-v="guests">Guests</a>
   <a href="#stats" data-v="stats">Stats</a>
   <a href="#about" data-v="about">About</a>
   <a href="https://www.gratefuldrag.com/" rel="noopener">The band &#8599;</a>
+  <form id="nsearch" role="search"><input type="search" id="nq" placeholder="Search" aria-label="Search songs, shows, venues and guests"></form>
 </div></nav>
 <main id="app"><div class="band"><div class="wrap"><p>Loading the setlists...</p></div></div></main>
 <footer class="band"><div class="wrap">
@@ -122,6 +134,130 @@ let sortKey = 'times', sortDir = -1, query = '';
 
 const songLink = t => BYTITLE[t] ? `<a href="${songHref(BYTITLE[t].slug)}">${esc(t)}</a>` : esc(t);
 const setLabel = n => esc(n);
+
+/* ---------- helpers: venues, years, search ---------- */
+const slugify = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/&/g,' and ').replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+const norm = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/['’`]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const venueSlug = s => slugify(s.venue + ' ' + s.city);
+const venueHref = s => '#venue-' + venueSlug(s);
+const venueLink = s => `<a class="lnk" href="${venueHref(s)}">${esc(s.venue)}</a>`;
+let VENUES = [], BYVENUE = {}, UPCOMING = {shows: [], note: ''};
+const yearList = () => [...new Set(SHOWS.map(s => s.date.slice(0,4)))].sort().reverse();
+function yearPills(base, cur){
+  const link = (h, label, on) => `<a href="#${h}"${on ? ' class="on" aria-current="page"' : ''}>${label}</a>`;
+  return `<div class="pills" role="group" aria-label="Filter by year">${link(base, 'All time', !cur)}${yearList().map(y => link(base + '-' + y, y, cur === y)).join('')}</div>`;
+}
+
+/* opener, closer and encore counts, worked out from the setlists so any set of shows can be counted */
+function roleCounts(list){
+  const r = {opener:{}, set1closer:{}, set2opener:{}, closer:{}, encore:{}, played:{}};
+  const add = (k, t) => { r[k][t] = (r[k][t] || 0) + 1; };
+  const real = st => st.songs.filter(g => !g.tp);
+  for (const s of list) {
+    if (s.empty) continue;
+    const flat = s.sets.flatMap(real);
+    if (!flat.length) continue;
+    add('opener', flat[0].t);
+    const s1 = s.sets.find(x => x.name.startsWith('Set 1')), s2 = s.sets.find(x => x.name === 'Set 2');
+    if (s1 && s2) { const l = real(s1); if (l.length) add('set1closer', l[l.length-1].t); }
+    if (s2) { const l = real(s2); if (l.length) add('set2opener', l[0].t); }
+    const main = s.sets.filter(x => x.name !== 'Encore' && x.name !== 'Backstage');
+    if (main.length) { const l = real(main[main.length-1]); if (l.length) add('closer', l[l.length-1].t); }
+    for (const e of s.sets.filter(x => x.name === 'Encore')) for (const g of real(e)) add('encore', g.t);
+    for (const g of flat) if (g.n) add('played', g.t);
+  }
+  return r;
+}
+
+/* ---------- home page cards: upcoming, on this date, in hiding ---------- */
+function hiding(minPlays){
+  return SONGS.filter(s => s.times >= minPlays).sort((a,b) => b.days_since - a.days_since || b.current_gap - a.current_gap || a.title.localeCompare(b.title));
+}
+function homeCards(){
+  const upc = (UPCOMING.shows || []).filter(s => s.date >= TODAY).sort((a,b) => a.date.localeCompare(b.date));
+  const upHtml = (upc.length ? `<ul class="plain">${upc.map(s => `<li><b>${fd(s.date)}</b><br>${esc(s.venue)}, ${esc(s.city)}${s.url ? ` <a class="lnk" href="${esc(s.url)}" rel="noopener">Tickets</a>` : ''}</li>`).join('')}</ul>` : '<p class="note">No dates are listed here right now.</p>')
+    + `<p class="note">${UPCOMING.note ? esc(UPCOMING.note) + ' ' : ''}Full dates and tickets at <a href="https://www.gratefuldrag.com/">gratefuldrag.com</a>.</p>`;
+  const [ty, tm, td] = TODAY.split('-').map(Number);
+  const base = Date.UTC(2001, tm-1, td);
+  const off = s => { const [, m, d] = s.date.split('-').map(Number); const x = Math.abs(Date.UTC(2001, m-1, d) - base) / 864e5; return Math.min(x, 365 - x); };
+  let hit = SHOWS.filter(s => s.date.slice(5) === TODAY.slice(5)).sort((a,b) => b.date.localeCompare(a.date)), near = false;
+  if (!hit.length) { hit = SHOWS.filter(s => off(s) <= 3).sort((a,b) => off(a) - off(b) || b.date.localeCompare(a.date)); near = hit.length > 0; }
+  const otdHtml = hit.length ? `<ul class="plain">${hit.map(s => `<li><a class="lnk" href="${showHref(s.date)}">${fd(s.date)}</a><br>${venueLink(s)}, ${esc(s.city)}${s.nsongs ? ` <span class="tag">${s.nsongs} songs</span>` : ''}</li>`).join('')}</ul>${near ? '<p class="note">Nothing on this exact date, so these are the nearest anniversaries.</p>' : ''}` : '<p class="note">BERTHA has not played on this date yet.</p>';
+  const hid = hiding(2).slice(0, 5);
+  const hidHtml = `<ol>${hid.map(s => `<li>${songLink(s.title)} <span class="tag">${s.days_since} days, ${s.current_gap} shows</span></li>`).join('')}</ol><p class="note">Songs played at least twice, longest gone first. <a href="#hiding">See the full list</a>.</p>`;
+  return band(`<div class="grid cards">
+    <div class="card"><h3>Upcoming shows</h3>${upHtml}</div>
+    <div class="card"><h3>On this date (${MON[tm-1]} ${td})</h3>${otdHtml}</div>
+    <div class="card"><h3>In hiding</h3>${hidHtml}</div></div>`);
+}
+
+/* ---------- in hiding: songs by time since last played ---------- */
+function viewHiding(){
+  app.innerHTML = hero(`<h1>In hiding</h1><p class="lede">Every song ranked by how long it has been since BERTHA last played it. The days count up to today, so this list changes every morning.</p>`) +
+  band(`<div class="tools"><label for="mp">Show songs played at least</label><select id="mp"><option value="1">1 time</option><option value="2" selected>2 times</option><option value="3">3 times</option><option value="5">5 times</option></select><span class="count" id="hcnt"></span></div>
+    <table class="stack"><thead><tr><th class="num">#</th><th>Song</th><th class="num">Days since</th><th class="num">Shows since</th><th>Last played</th><th class="num">Played</th></tr></thead><tbody id="htb"></tbody></table>
+    <p class="note">Shows since counts shows with a setlist on setlist.fm since the song was last played. Songs played only once are hidden by default because a one-off is not a song that is overdue.</p>`);
+  const render = () => {
+    const list = hiding(+document.getElementById('mp').value);
+    document.getElementById('hcnt').textContent = `${list.length} songs`;
+    document.getElementById('htb').innerHTML = list.map((s, i) => `<tr><td class="num">${i+1}</td><td class="song"><a href="${songHref(s.slug)}">${esc(s.title)}</a></td><td class="num">${s.days_since.toLocaleString()}</td><td class="num">${s.current_gap}</td><td class="d"><a class="lnk" href="${showHref(s.last)}">${fd(s.last)}</a></td><td class="num">${s.times}</td></tr>`).join('');
+  };
+  document.getElementById('mp').addEventListener('change', render);
+  render();
+}
+
+/* ---------- venues ---------- */
+function viewVenues(){
+  app.innerHTML = hero(`<h1>Every venue</h1><p class="lede">${VENUES.length} venues in ${new Set(VENUES.map(v => v.city)).size} cities. Open one to see every night BERTHA has played there.</p>`) +
+  band(`<div class="tools"><input type="search" id="vq" placeholder="Find a venue or city" aria-label="Find a venue or city"><span class="count" id="vcnt"></span></div>
+    <table class="stack"><thead><tr><th>Venue</th><th>City</th><th class="num">Shows</th><th class="num">Different songs</th><th>First</th><th>Last</th></tr></thead><tbody id="vtb"></tbody></table>`);
+  const render = () => {
+    const toks = norm(document.getElementById('vq').value).split(' ').filter(Boolean);
+    const list = VENUES.filter(v => { const h = norm(v.name + ' ' + v.city); return toks.every(t => h.includes(t)); })
+      .sort((a,b) => b.shows.length - a.shows.length || a.name.localeCompare(b.name));
+    document.getElementById('vcnt').textContent = `${list.length} of ${VENUES.length} venues`;
+    document.getElementById('vtb').innerHTML = list.map(v => `<tr><td class="song"><a href="#venue-${v.slug}">${esc(v.name)}</a></td><td>${esc(v.city)}</td><td class="num">${v.shows.length}</td><td class="num">${v.songs.size}</td><td class="d"><a class="lnk" href="${showHref(v.shows[0].date)}">${fds(v.shows[0].date)}</a></td><td class="d"><a class="lnk" href="${showHref(v.shows[v.shows.length-1].date)}">${fds(v.shows[v.shows.length-1].date)}</a></td></tr>`).join('') || '<tr><td colspan="6" class="note">No matches.</td></tr>';
+  };
+  document.getElementById('vq').addEventListener('input', render);
+  render();
+}
+function viewVenue(slug){
+  const v = BYVENUE[slug]; if (!v) return notFound();
+  const withSets = v.shows.filter(s => !s.empty);
+  const rows = [...v.songs.entries()].sort((a,b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
+  app.innerHTML = hero(`<h1>${esc(v.name)}</h1><p class="lede">${esc(v.city)}</p>
+    <div class="figs">
+      <div class="fig1"><b>${v.shows.length}</b><span>show${v.shows.length > 1 ? 's' : ''} here</span></div>
+      <div class="fig1"><b>${v.songs.size}</b><span>different songs</span></div>
+      <div class="fig1"><b>${withSets.reduce((n,s) => n + s.nsongs, 0)}</b><span>songs played here</span></div>
+    </div>
+    <div class="chips"><span class="chip">First show <b><a href="${showHref(v.shows[0].date)}">${fd(v.shows[0].date)}</a></b></span>${v.shows.length > 1 ? `<span class="chip">Latest <b><a href="${showHref(v.shows[v.shows.length-1].date)}">${fd(v.shows[v.shows.length-1].date)}</a></b></span>` : ''}</div>
+    <div class="pn"><a href="#venues">&larr; All venues</a><span></span></div>`) +
+  band(`<h2>Shows here</h2>
+    <table class="stack"><thead><tr><th>Date</th><th class="num">Songs</th><th>Opener</th><th>Guests</th></tr></thead><tbody>${[...v.shows].reverse().map(s => `<tr><td class="d"><a class="lnk" href="${showHref(s.date)}">${fd(s.date)}</a></td><td class="num">${s.empty ? 'no setlist' : s.nsongs}</td><td>${s.opener ? songLink(s.opener) : ''}</td><td>${showGuests(s).map(g => esc(g.name)).join(', ')}</td></tr>`).join('')}</tbody></table>
+    ${rows.length ? `<h2 class="year">Songs played here</h2>
+    <table class="stack"><thead><tr><th>Song</th><th class="num">Times here</th><th>First here</th><th>Last here</th></tr></thead><tbody>${rows.map(([t, d]) => `<tr><td class="song">${songLink(t)}${BYTITLE[t] && BYTITLE[t].times === d.n ? ' <span class="tag">only played here</span>' : ''}</td><td class="num">${d.n}</td><td class="d"><a class="lnk" href="${showHref(d.first)}">${fds(d.first)}</a></td><td class="d"><a class="lnk" href="${showHref(d.last)}">${fds(d.last)}</a></td></tr>`).join('')}</tbody></table>` : ''}`);
+}
+
+/* ---------- search ---------- */
+function searchHtml(q){
+  const toks = norm(q).split(' ').filter(Boolean);
+  if (!toks.length) return '<p class="note">Type a song, venue, city, guest, year or date.</p>';
+  const hit = h => toks.every(t => h.includes(t));
+  const songs = SONGS.filter(s => hit(norm(s.title)));
+  const venues = VENUES.filter(v => hit(norm(v.name + ' ' + v.city)));
+  const shows = SHOWS.filter(s => hit(norm([s.date, fd(s.date), fds(s.date), s.venue, s.city, s.note, showGuests(s).map(g => g.name + ' ' + (g.role || '')).join(' ')].join(' '))));
+  const guests = GUESTS.filter(g => hit(norm(g.name)));
+  const sec = (title, items, fn) => items.length ? `<h2 class="year">${title} (${items.length})</h2><ul class="plain">${items.map(fn).join('')}</ul>` : '';
+  const out = sec('Songs', songs, s => `<li>${songLink(s.title)} <span class="tag">played ${s.times} time${s.times > 1 ? 's' : ''}, last ${fds(s.last)}</span></li>`)
+    + sec('Venues', venues, v => `<li><a class="lnk" href="#venue-${v.slug}">${esc(v.name)}</a>, ${esc(v.city)} <span class="tag">${v.shows.length} show${v.shows.length > 1 ? 's' : ''}</span></li>`)
+    + sec('Guests', guests, g => `<li><b>${guestName(g.name)}</b> <span class="tag">${g.apps.map(a => `<a class="lnk" href="${showHref(a.date)}">${fds(a.date)}</a>`).join(', ')}</span></li>`)
+    + sec('Shows', [...shows].reverse(), s => `<li><a class="lnk" href="${showHref(s.date)}">${fd(s.date)}</a> ${esc(s.venue)}, ${esc(s.city)}${s.nsongs ? ` <span class="tag">${s.nsongs} songs</span>` : ''}</li>`);
+  return out || `<p>Nothing found for "${esc(q)}". Try fewer words or part of a name.</p>`;
+}
+function viewSearch(q){
+  app.innerHTML = hero(`<h1>Search</h1><p class="lede">Songs, shows, venues and guests. Use the box at the top of the page.</p>`) + band(`<div id="sres" aria-live="polite">${searchHtml(q)}</div>`);
+}
 
 function hero(inner){ return `<section class="band hero"><div class="wrap">${inner}</div></section>`; }
 function band(inner){ return `<section class="band"><div class="wrap">${inner}</div></section>`; }
@@ -187,6 +323,7 @@ function viewSongs(){
     </div>
     <div class="tl" id="tl"><svg role="img" aria-label="Timeline of every show, bar height is songs played"></svg></div>
     <p class="tlcap">Each bar is one show, sized by how many songs they played. Tap a bar to open that night's setlist.</p>`) +
+  homeCards() +
   band(`
     <div class="tools"><input type="search" id="q" placeholder="Find a song" aria-label="Find a song" value="${esc(query)}"><span class="count" id="cnt"></span></div>
     <table class="stack"><thead><tr>${COLS.map(([k,l,c]) => `<th class="${c}"><button data-k="${k}">${l}</button></th>`).join('')}</tr></thead><tbody id="tb"></tbody></table>
@@ -247,7 +384,7 @@ function viewSong(slug){
     ${(() => { let n = 0; return s.perfs.map(p => { if (!p.repeat) n++; const sh = BYDATE[p.date];
       return `<tr><td class="num">${p.repeat ? 'rep' : n}</td>
       <td class="d"><a class="lnk" href="${showHref(p.date)}">${fd(p.date)}</a></td>
-      <td>${esc(sh.venue)}, ${esc(sh.city)}${p.guest ? `<br><span class="tag">with ${esc(p.guest)}</span>` : ''}</td>
+      <td>${venueLink(sh)}, ${esc(sh.city)}${p.guest ? `<br><span class="tag">with ${esc(p.guest)}</span>` : ''}</td>
       <td>${setLabel(p.set)}</td><td>${p.before ? songLink(p.before) : ''}</td>
       <td>${p.after ? (p.segue ? '&gt; ' : '') + songLink(p.after) : ''}</td>
       <td class="num">${p.repeat ? '' : p.gap == null ? 'debut' : p.gap}</td>
@@ -273,18 +410,20 @@ function viewShow(date){
   const gl = showGuests(s);
   app.innerHTML = hero(`
     <h1>${fd(s.date)}</h1>
-    <p class="lede">${esc(s.venue)}, ${esc(s.city)}${s.num ? ` · show ${s.num} of ${PLAYED.length}` : ''}${s.nsongs ? ` · ${s.nsongs} songs` : ''}</p>
+    <p class="lede">${venueLink(s)}, ${esc(s.city)}${s.num ? ` · show ${s.num} of ${PLAYED.length}` : ''}${s.nsongs ? ` · ${s.nsongs} songs` : ''}</p>
     ${gl.length ? `<div class="chips">${gl.map(g => `<span class="chip">${gType(g.name) === 'drag' ? 'Drag guest' : 'Guest Bertha'} <b>${guestName(g.name)}</b>${g.role ? ` · ${esc(g.role)}` : g.songs.length ? ` on ${g.songs.length} song${g.songs.length > 1 ? 's' : ''}` : ''}</span>`).join('')}</div>` : ''}
     <div class="pn">${prev ? `<a href="${showHref(prev.date)}">&larr; ${fds(prev.date)} ${esc(prev.city)}</a>` : '<span></span>'}${next ? `<a href="${showHref(next.date)}">${fds(next.date)} ${esc(next.city)} &rarr;</a>` : ''}</div>`) +
   band(`${setsHtml}${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}<p class="note"><a href="${esc(s.url)}">View or correct this setlist on setlist.fm</a></p>`);
 }
 
 /* ---------- all shows ---------- */
-function viewShows(){
-  const years = [...new Set(SHOWS.map(s => s.date.slice(0,4)))].reverse();
-  app.innerHTML = hero(`<h1>Every show</h1><p class="lede">${SHOWS.length} shows listed on setlist.fm, ${PLAYED.length} with full setlists. Newest first.</p>`) +
-  band(years.map(y => `<h2 class="year">${y}</h2><table class="stack"><thead><tr><th>Date</th><th>Venue</th><th>City</th><th class="num">Songs</th><th>Opener</th><th>Guests</th></tr></thead><tbody>${
-    SHOWS.filter(s => s.date.startsWith(y)).reverse().map(s => `<tr><td class="d"><a class="lnk" href="${showHref(s.date)}">${fd(s.date)}</a></td><td>${esc(s.venue)}</td><td>${esc(s.city)}</td><td class="num">${s.empty ? 'no setlist' : s.nsongs}</td><td>${s.opener ? songLink(s.opener) : ''}</td><td>${showGuests(s).map(g => esc(g.name)).join(', ')}</td></tr>`).join('')}</tbody></table>`).join(''));
+function viewShows(year){
+  if (year && !yearList().includes(year)) return notFound();
+  const years = year ? [year] : yearList();
+  const scope = SHOWS.filter(s => !year || s.date.startsWith(year));
+  app.innerHTML = hero(`<h1>${year ? 'Shows in ' + year : 'Every show'}</h1><p class="lede">${scope.length} shows listed on setlist.fm, ${scope.filter(s => !s.empty).length} with full setlists. Newest first.</p>`) +
+  band(yearPills('shows', year) + years.map(y => `<h2 class="year">${y}</h2><table class="stack"><thead><tr><th>Date</th><th>Venue</th><th>City</th><th class="num">Songs</th><th>Opener</th><th>Guests</th></tr></thead><tbody>${
+    SHOWS.filter(s => s.date.startsWith(y)).reverse().map(s => `<tr><td class="d"><a class="lnk" href="${showHref(s.date)}">${fd(s.date)}</a></td><td>${venueLink(s)}</td><td>${esc(s.city)}</td><td class="num">${s.empty ? 'no setlist' : s.nsongs}</td><td>${s.opener ? songLink(s.opener) : ''}</td><td>${showGuests(s).map(g => esc(g.name)).join(', ')}</td></tr>`).join('')}</tbody></table>`).join(''));
 }
 
 /* ---------- stats ---------- */
@@ -292,26 +431,37 @@ function board(title, list, fmt){
   const mx = Math.max(1, ...list.map(x => x[1]));
   return `<div class="card"><h3>${title}</h3>${list.map(([t,n,extra]) => `<div class="bar"><span style="flex:0 0 46%">${songLink(t)}</span><i style="width:${(n/mx*40).toFixed(1)}%"></i><span>${fmt ? fmt(n, extra) : n}</span></div>`).join('')}</div>`;
 }
-function viewStats(){
-  const top = (k, n=8) => SONGS.filter(s => s[k]).sort((a,b) => b[k]-a[k] || a.title.localeCompare(b.title)).slice(0,n).map(s => [s.title, s[k]]);
+function viewStats(year){
+  if (year && !yearList().includes(year)) return notFound();
+  const list = year ? PLAYED.filter(s => s.date.startsWith(year)) : PLAYED;
+  const rc = roleCounts(list);
+  const top = (k, n=8) => Object.entries(rc[k]).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0, n);
+  const inScope = d => !year || d.startsWith(year);
   const due = SONGS.filter(s => s.times >= 3).sort((a,b) => b.current_gap - a.current_gap).slice(0,8).map(s => [s.title, s.current_gap, s.days_since]);
   const bust = [];
-  SONGS.forEach(s => s.perfs.forEach(p => { if (p.gap) bust.push([s.title, p.gap, p.date]); }));
+  SONGS.forEach(s => s.perfs.forEach(p => { if (p.gap && inScope(p.date)) bust.push([s.title, p.gap, p.date]); }));
   bust.sort((a,b) => b[1]-a[1]);
   const once = SONGS.filter(s => s.times === 1).sort((a,b) => a.debut.localeCompare(b.debut));
   const deb = {}; SONGS.forEach(s => { deb[s.debut.slice(0,4)] = (deb[s.debut.slice(0,4)] || 0) + 1; });
-  app.innerHTML = hero(`<h1>The numbers</h1><p class="lede">Who opens, who closes, what's overdue and what only came out once, across ${PLAYED.length} shows.</p>
-    <div class="figs">${Object.entries(deb).map(([y,n]) => `<div class="fig1"><b>${n}</b><span>songs debuted in ${y}</span></div>`).join('')}</div>`) +
-  band(`<div class="grid">
+  const fresh = SONGS.filter(s => year && s.debut.startsWith(year)).sort((a,b) => a.debut.localeCompare(b.debut) || a.title.localeCompare(b.title));
+  const figs = year
+    ? `<div class="fig1"><b>${list.length}</b><span>shows with setlists</span></div><div class="fig1"><b>${list.reduce((n,s) => n + s.nsongs, 0).toLocaleString()}</b><span>songs played</span></div><div class="fig1"><b>${Object.keys(rc.played).length}</b><span>different songs</span></div><div class="fig1"><b>${fresh.length}</b><span>songs debuted</span></div>`
+    : Object.entries(deb).map(([y,n]) => `<div class="fig1"><b>${n}</b><span>songs debuted in ${y}</span></div>`).join('');
+  app.innerHTML = hero(`<h1>${year ? 'The numbers, ' + year : 'The numbers'}</h1><p class="lede">${year ? `Who opens, who closes and what came out most in ${year}, across ${list.length} shows.` : `Who opens, who closes, what's overdue and what only came out once, across ${PLAYED.length} shows.`}</p>
+    <div class="figs">${figs}</div>`) +
+  band(`${yearPills('stats', year)}<div class="grid">
+    ${board('Most played', top('played', 10))}
     ${board('Show openers', top('opener'))}
     ${board('Set 1 closers', top('set1closer'))}
     ${board('Set 2 openers', top('set2opener'))}
     ${board('Show closers', top('closer'))}
     ${board('Encores', top('encore'))}
-    ${board('Most overdue (played 3+ times)', due, (n, d) => `${n} shows, ${d} days`)}
-    ${board('Biggest bustouts', bust.slice(0,8), (n,d) => `${n} shows, <a class="lnk" href="${showHref(d)}">${fds(d)}</a>`)}
-    <div class="card"><h3>Played only once (${once.length})</h3><ol>${once.map(s => `<li>${songLink(s.title)} <span class="tag"><a href="${showHref(s.debut)}">${fds(s.debut)}</a></span></li>`).join('')}</ol></div>
-  </div>`);
+    ${year ? '' : board('Most overdue (played 3+ times)', due, (n, d) => `${n} shows, ${d} days`)}
+    ${board(year ? 'Biggest bustouts of ' + year : 'Biggest bustouts', bust.slice(0,8), (n,d) => `${n} shows, <a class="lnk" href="${showHref(d)}">${fds(d)}</a>`)}
+    ${year
+      ? `<div class="card"><h3>Debuted in ${year} (${fresh.length})</h3><ol>${fresh.map(s => `<li>${songLink(s.title)} <span class="tag"><a href="${showHref(s.debut)}">${fds(s.debut)}</a></span></li>`).join('')}</ol></div>`
+      : `<div class="card"><h3>Played only once (${once.length})</h3><ol>${once.map(s => `<li>${songLink(s.title)} <span class="tag"><a href="${showHref(s.debut)}">${fds(s.debut)}</a></span></li>`).join('')}</ol></div>`}
+  </div>${year ? '<p class="note">Most overdue and played-only-once are all-time lists, so they only appear under All time.</p>' : ''}`);
 }
 
 /* ---------- guests ---------- */
@@ -381,21 +531,31 @@ function viewAbout(){
 function notFound(){ app.innerHTML = band(`<h2>Not found</h2><p><a href="#songs">Back to all songs</a></p>`); }
 
 function route(){
-  const h = decodeURIComponent(location.hash.slice(1));
-  const v = h.startsWith('song-') ? 'songs' : h.startsWith('show-') ? 'shows' : (h || 'songs');
+  let h = location.hash.slice(1);
+  try { h = decodeURIComponent(h); } catch (e) {}
+  const v = h.startsWith('song-') ? 'songs' : (h.startsWith('show-') || h.startsWith('shows-')) ? 'shows' : h.startsWith('venue-') ? 'venues'
+    : h.startsWith('stats-') ? 'stats' : h.startsWith('search-') ? '' : (h || 'songs');
   document.querySelectorAll('nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  const nq = document.getElementById('nq');
   if (h.startsWith('song-')) viewSong(h.slice(5));
   else if (h.startsWith('show-')) viewShow(h.slice(5));
   else if (h === 'shows') viewShows();
+  else if (h.startsWith('shows-')) viewShows(h.slice(6));
   else if (h === 'stats') viewStats();
+  else if (h.startsWith('stats-')) viewStats(h.slice(6));
+  else if (h === 'venues') viewVenues();
+  else if (h.startsWith('venue-')) viewVenue(h.slice(6));
+  else if (h === 'hiding') viewHiding();
+  else if (h.startsWith('search-')) { const q = h.slice(7); viewSearch(q); if (nq.value.trim() !== q) nq.value = q; if (!q) nq.focus(); }
   else if (h === 'guests') viewGuests();
   else if (h === 'about') viewAbout();
   else viewSongs();
   window.scrollTo(0, 0);
 }
 
-Promise.all([fetch('shows.json').then(r => r.json()), fetch('songs.json').then(r => r.json())]).then(([sh, so]) => {
-  SHOWS = sh; SONGS = so;
+Promise.all([fetch('shows.json').then(r => r.json()), fetch('songs.json').then(r => r.json()),
+  fetch('upcoming.json').then(r => r.ok ? r.json() : null).catch(() => null)]).then(([sh, so, up]) => {
+  SHOWS = sh; SONGS = so; if (up && Array.isArray(up.shows)) UPCOMING = up;
   for (const s of SHOWS) {
     const all = s.sets.flatMap(x => x.songs).filter(g => g.n || g.rep);
     s.nsongs = all.length;
@@ -423,6 +583,22 @@ Promise.all([fetch('shows.json').then(r => r.json()), fetch('songs.json').then(r
     gm.get(g.name).apps.push({date: s.date, role: g.role, songs: g.songs});
   }
   GUESTS = [...gm.values()];
+  for (const s of SHOWS) {
+    const k = venueSlug(s);
+    if (!BYVENUE[k]) { BYVENUE[k] = {slug: k, name: s.venue, city: s.city, shows: [], songs: new Map()}; VENUES.push(BYVENUE[k]); }
+    const v = BYVENUE[k]; v.shows.push(s);
+    for (const g of s.sets.flatMap(x => x.songs)) if (g.n) {
+      const e = v.songs.get(g.t);
+      if (!e) v.songs.set(g.t, {n: 1, first: s.date, last: s.date}); else { e.n++; e.last = s.date; }
+    }
+  }
+  const nq = document.getElementById('nq');
+  document.getElementById('nsearch').addEventListener('submit', e => { e.preventDefault(); location.hash = 'search-' + encodeURIComponent(nq.value.trim()); });
+  nq.addEventListener('input', () => {
+    if (!location.hash.startsWith('#search-')) return;
+    history.replaceState(null, '', '#search-' + encodeURIComponent(nq.value.trim()));
+    const el = document.getElementById('sres'); if (el) el.innerHTML = searchHtml(nq.value);
+  });
   document.getElementById('upd').textContent = `Updated through the ${fd(PLAYED[PLAYED.length-1].date)} show.`;
   route();
   window.addEventListener('hashchange', route);
